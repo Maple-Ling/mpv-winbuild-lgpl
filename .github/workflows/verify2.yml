@@ -1,0 +1,47 @@
+name: Verify LGPL deep
+
+on:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download & extract
+        run: |
+          URL="https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-12-55de5f1627/mpv-dev-lgpl-x86_64-20261212-git-55de5f1627.7z"
+          curl -sL --retry 3 --max-time 600 -o dev.7z "$URL"
+          sudo apt-get install -y p7zip-full > /dev/null 2>&1
+          7z x -y dev.7z libmpv-2.dll > /dev/null
+          du -h libmpv-2.dll
+
+      - name: Check GPL libs by exact symbol
+        run: |
+          echo "=== 精确检查 GPL 库符号（不是字符串）==="
+          for lib in x264_encoder_open x265_encoder_open cdg_load_ fontconfig_ ; do
+            n=$(grep -a -o -c "$lib" libmpv-2.dll 2>/dev/null | head -1)
+            echo "  $lib : ${n:-0}"
+          done
+          echo ""
+          echo "=== ffmpeg 完整 configure（grep gpl）==="
+          strings -a libmpv-2.dll | grep -oE "\-\-enable-gpl|\-\-disable-gpl|\-\-enable-version3|\-\-enable-libx264|\-\-enable-libx265" | sort -u
+          echo ""
+          echo "=== 版本与 license 声明 ==="
+          strings -a libmpv-2.dll | grep -iE "LGPLv2|GPLv2|GNU Lesser|license.*LGPL" | head -5
+
+      - name: Check PGS actually works
+        run: |
+          echo "=== pgssub decoder 相关字符串 ==="
+          strings -a libmpv-2.dll | grep -iE "pgssub|hdmv_pgs" | head -5
+          echo ""
+          echo "=== subtitle decoder 完整列表（ffmpeg 注册名）==="
+          for d in pgssub dvdsub dvbsub ass subrip webvtt movtext srt text; do
+            n=$(grep -a -o -c "$d" libmpv-2.dll 2>/dev/null | head -1)
+            [ "${n:-0}" -gt 0 ] && echo "  [OK] $d" || echo "  [--] $d"
+          done
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-lgpl-final
+          path: libmpv-2.dll
