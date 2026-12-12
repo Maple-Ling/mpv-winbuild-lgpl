@@ -1,0 +1,49 @@
+name: Verify libmpv features
+
+on:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download zhongfly LGPL dev package
+        run: |
+          URL="https://github.com/zhongfly/mpv-winbuild/releases/download/2026-12-12-55de5f1627/mpv-dev-lgpl-x86_64-20261212-git-55de5f1627.7z"
+          curl -sL --retry 3 --max-time 600 -o dev-lgpl.7z "$URL"
+          ls -la dev-lgpl.7z
+
+      - name: Extract libmpv-2.dll
+        run: |
+          sudo apt-get install -y p7zip-full > /dev/null 2>&1
+          7z x -y dev-lgpl.7z libmpv-2.dll > /dev/null
+          ls -la libmpv-2.dll
+
+      - name: Check features
+        run: |
+          echo "===== 文件大小 ====="
+          du -h libmpv-2.dll
+          echo ""
+          echo "===== 版本 ====="
+          strings -a libmpv-2.dll | grep -oE "mpv v0\.[0-9]+\.[0-9]+" | head -1
+          echo ""
+          echo "===== 关键组件（必须都有） ====="
+          for kw in pgssub dvdsub dvbsub gpu-next libmpv; do
+            n=$(grep -a -o -c "$kw" libmpv-2.dll 2>/dev/null || echo 0)
+            if [ "$n" -gt 0 ]; then echo "  [OK]     $kw ($n)"; else echo "  [MISSING] $kw"; fi
+          done
+          echo ""
+          echo "===== GPL 组件（闭源必须全为 0） ====="
+          for g in libx264 libx265 libbluray libdvdread libdvdnav vsfilter cdgraphics; do
+            n=$(grep -a -o -c "$g" libmpv-2.dll 2>/dev/null || echo 0)
+            if [ "$n" -gt 0 ]; then echo "  [GPL!]   $g ($n)"; else echo "  [clean]  $g"; fi
+          done
+          echo ""
+          echo "===== ffmpeg configure 片段 ====="
+          strings -a libmpv-2.dll | grep -E "enable-gpl|disable-gpl|disable-decoders" | head -5
+
+      - name: Upload dll
+        uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-lgpl-verified
+          path: libmpv-2.dll
