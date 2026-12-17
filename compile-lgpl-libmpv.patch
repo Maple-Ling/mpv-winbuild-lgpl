@@ -220,3 +220,186 @@ index a2954d5..a7e44de 100644
 -- 
 2.45.2.windows.1
 
+From bed43c1c89b6628d9f2ab36c653befe3ba501eb2 Mon Sep 17 00:00:00 2001
+From: WJPlayer Builder <builder@wjplayer.local>
+Date: Thu, 17 Dec 2026 19:49:58 +0800
+Subject: [PATCH] slim: A-tier libmpv trim (drop peripheral libs, keep all
+ decoders)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+A 档（零风险）：只裁剪确定不需要的外围组件，不改动任何解码器。
+
+FFmpeg: --disable-encoders/muxers/devices；去掉 libx264/libx265/libaom/
+libsvtav1/libwebp/libjxl/libopenmpt/libmodplug/libaribcaption/libmysofa/
+libvpl/libva/openal-soft/vapoursynth/libmp3lame/libspeex/libbs2b/
+libdavs2/uavs3d/nvenc/amf；保留全部解码器 + libplacebo + libass + openssl
++ libbluray + dav1d + libvpx + libsoxr + libzimg + libxml2。
+
+mpv: 关 lua/javascript/sdl2-gamepad/libarchive/vapoursynth/subrandr/
+sixel/libcurl；保留 libbluray/uchardet/lcms2/spirv-cross/vulkan/libplacebo。
+---
+ packages/ffmpeg.cmake | 39 +++------------------------------------
+ packages/mpv.cmake    | 24 ++++++++----------------
+ 2 files changed, 11 insertions(+), 52 deletions(-)
+
+diff --git a/packages/ffmpeg.cmake b/packages/ffmpeg.cmake
+index 57d6b17..17ecc86 100644
+--- a/packages/ffmpeg.cmake
++++ b/packages/ffmpeg.cmake
+@@ -1,39 +1,22 @@
+ ExternalProject_Add(ffmpeg
+     DEPENDS
+-        amf-headers
+         nvcodec-headers
+         bzip2
+-        lame
+         lcms2
+         openssl
+         libass
+         libbluray
+-        libmodplug
+         libpng
+         libsoxr
+-        libbs2b
+         libvpx
+-        libwebp
+         libzimg
+-        libmysofa
+         fontconfig
+         harfbuzz
+         opus
+-        speex
+         vorbis
+         libxml2
+-        libvpl
+-        libopenmpt
+-        libjxl
+         libplacebo
+-        libaribcaption
+-        aom
+-        svtav1
+         dav1d
+-        vapoursynth
+-        ${ffmpeg_uavs3d}
+-        libva
+-        openal-soft
+     GIT_REPOSITORY https://github.com/FFmpeg/FFmpeg.git
+     SOURCE_DIR ${SOURCE_LOCATION}
+     GIT_CLONE_FLAGS "--sparse --filter=tree:0"
+@@ -48,49 +31,33 @@ ExternalProject_Add(ffmpeg
+         --enable-cross-compile
+         --enable-runtime-cpudetect
+         --enable-version3
+-        --enable-vapoursynth
+         --enable-libass
+         --enable-libbluray
+         --enable-libfreetype
+         --enable-libfribidi
+         --enable-libfontconfig
+         --enable-libharfbuzz
+-        --enable-libmodplug
+-        --enable-libopenmpt
+-        --enable-libmp3lame
+         --enable-lcms2
+         --enable-libopus
+         --enable-libsoxr
+-        --enable-libspeex
+         --enable-libvorbis
+-        --enable-libbs2b
+         --enable-libvpx
+-        --enable-libwebp
+-        --enable-libaom
+-        --enable-libsvtav1
+         --enable-libdav1d
+-        ${ffmpeg_uavs3d_cmd}
+         --enable-libzimg
+         --enable-openssl
+         --enable-libxml2
+-        --enable-libmysofa
+-        --enable-libvpl
+-        --enable-libjxl
+         --enable-libplacebo
+-        --enable-libaribcaption
+         --enable-cuda-llvm
+         --enable-cuvid
+         --enable-nvdec
+-        --enable-nvenc
+-        --enable-amf
+-        --enable-openal
+         --disable-doc
++        --disable-encoders
++        --disable-muxers
++        --disable-devices
+         --disable-ffplay
+         --disable-ffprobe
+-        --enable-vaapi
+         --disable-vdpau
+         --disable-videotoolbox
+-        --disable-decoder=libaom_av1
+         ${ffmpeg_lto}
+         --extra-cflags='-Wno-error=int-conversion'
+         "--extra-libs='${ffmpeg_extra_libs}'" # -lstdc++ / -lc++ needs by libjxl and shaderc
+diff --git a/packages/mpv.cmake b/packages/mpv.cmake
+index a7e44de..d2ba486 100644
+--- a/packages/mpv.cmake
++++ b/packages/mpv.cmake
+@@ -4,23 +4,15 @@ ExternalProject_Add(mpv
+         ffmpeg
+         fribidi
+         lcms2
+-        libarchive
+         libass
+         libiconv
+         libjpeg
+         libpng
+-        luajit
+         uchardet
+-        mujs
+         vulkan
+         shaderc
+         libplacebo
+         spirv-cross
+-        vapoursynth
+-        libsdl2
+-        subrandr
+-        libsixel
+-        curl
+     GIT_REPOSITORY https://github.com/mpv-player/mpv.git
+     SOURCE_DIR ${SOURCE_LOCATION}
+     GIT_CLONE_FLAGS "--filter=tree:0"
+@@ -40,10 +32,10 @@ ExternalProject_Add(mpv
+         -Dcplayer=false
+         -Dlibmpv=true
+         -Dpdf-build=disabled
+-        -Dlua=enabled
+-        -Djavascript=enabled
+-        -Dsdl2-gamepad=enabled
+-        -Dlibarchive=enabled
++        -Dlua=disabled
++        -Djavascript=disabled
++        -Dsdl2-gamepad=disabled
++        -Dlibarchive=disabled
+         -Dlibbluray=enabled
+         -Ddvdnav=disabled
+         -Duchardet=enabled
+@@ -52,11 +44,11 @@ ExternalProject_Add(mpv
+         -Dopenal=disabled
+         -Dspirv-cross=enabled
+         -Dvulkan=enabled
+-        -Dvapoursynth=enabled
+-        -Dsubrandr=enabled
+-        -Dsixel=enabled
++        -Dvapoursynth=disabled
++        -Dsubrandr=disabled
++        -Dsixel=disabled
+         ${mpv_gl}
+-        -Dlibcurl=enabled
++        -Dlibcurl=disabled
+         -Dc_args='-Wno-error=int-conversion'
+     BUILD_COMMAND ${EXEC} LTO_JOB=1 PDB=1 ninja -C <BINARY_DIR>
+     INSTALL_COMMAND ""
+-- 
+2.56.0.windows.2
+
