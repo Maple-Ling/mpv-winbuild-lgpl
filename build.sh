@@ -77,6 +77,22 @@ apply_slim_recipe() {
     echo "[SLIM] mpv  -Dgpl=false         : $(grep -c 'gpl=false' "$gitdir/packages/mpv.cmake")"
 }
 
+# WJPlayer: cached src_packages may still carry a previously-applied patch,
+# which makes ExternalProject re-apply fail ("could not build fake ancestor").
+# Reset every source tree to a clean HEAD before cmake re-runs the patch steps.
+reset_src_packages() {
+    local d
+    for d in "$srcdir"/*/; do
+        [ -d "$d/.git" ] || continue
+        git -C "$d" am --abort >/dev/null 2>&1 || true
+        # patches were applied as commits, so reset to the upstream ref
+        git -C "$d" reset --hard -q "@{u}" >/dev/null 2>&1 ||
+            git -C "$d" reset --hard -q >/dev/null 2>&1 || true
+        git -C "$d" clean -fdq >/dev/null 2>&1 || true
+    done
+    echo "[SLIM] src_packages reset to clean HEAD"
+}
+
 build() {
     local bit=$1
     local arch=$2
@@ -86,6 +102,7 @@ build() {
         clang_option=(-DCMAKE_INSTALL_PREFIX=$clang_root -DMINGW_INSTALL_PREFIX=$buildroot/build$bit/install/$arch-w64-mingw32 -DCLANG_PACKAGES_LTO=ON)
     fi
     if [ "$simple_package" == "true" ]; then apply_slim_recipe; fi
+    reset_src_packages
 
     cmake -Wno-dev --fresh -DTARGET_ARCH=$arch-w64-mingw32 $gcc_arch -DCOMPILER_TOOLCHAIN=$compiler "${clang_option[@]}" $extra_option -DENABLE_CCACHE=ON -DSINGLE_SOURCE_LOCATION=$srcdir -DRUSTUP_LOCATION=$buildroot/install_rustup -G Ninja -H$gitdir -B$buildroot/build$bit
 
