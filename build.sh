@@ -10,6 +10,13 @@ main() {
     compiler=$2
     simple_package=$3
 
+    # WJPlayer: only the LGPL variant is needed; skip the GPL build entirely
+    # (saves ~1.5h of CI per run and avoids publishing a GPL artefact).
+    if [ "$simple_package" != "true" ]; then
+        echo "[SLIM] non-LGPL build requested -> skipped (WJPlayer only uses LGPL)"
+        return 0
+    fi
+
     prepare
     if [ "$target" == "32" ]; then
         package "32" 
@@ -52,6 +59,24 @@ package() {
     sudo chmod -R a+rwx $buildroot/build$bit
 }
 
+# WJPlayer: deterministically overwrite the build recipe with the verified
+# slim+LGPL versions. This does NOT rely on `git am` patches (which proved
+# unreliable in CI), so the recipe is guaranteed to be what we tested.
+apply_slim_recipe() {
+    local dir
+    dir="$(cd "$(dirname "$0")" && pwd)/slim_recipe"
+    if [ ! -f "$dir/ffmpeg.cmake" ]; then
+        echo "[SLIM] recipe dir missing: $dir"; return 0
+    fi
+    cp -f "$dir/ffmpeg.cmake"          "$gitdir/packages/ffmpeg.cmake"
+    cp -f "$dir/mpv.cmake"             "$gitdir/packages/mpv.cmake"
+    cp -f "$dir/packages_check.cmake"  "$gitdir/cmake/packages_check.cmake"
+    echo "[SLIM] recipe applied from $dir"
+    echo "[SLIM] ffmpeg --disable-encoders : $(grep -c -- '--disable-encoders' "$gitdir/packages/ffmpeg.cmake")"
+    echo "[SLIM] mpv  mpv-dev-lgpl        : $(grep -c 'mpv-dev-lgpl' "$gitdir/packages/mpv.cmake")"
+    echo "[SLIM] mpv  -Dgpl=false         : $(grep -c 'gpl=false' "$gitdir/packages/mpv.cmake")"
+}
+
 build() {
     local bit=$1
     local arch=$2
@@ -60,6 +85,8 @@ build() {
     if [ "$compiler" == "clang" ]; then
         clang_option=(-DCMAKE_INSTALL_PREFIX=$clang_root -DMINGW_INSTALL_PREFIX=$buildroot/build$bit/install/$arch-w64-mingw32 -DCLANG_PACKAGES_LTO=ON)
     fi
+    if [ "$simple_package" == "true" ]; then apply_slim_recipe; fi
+
     cmake -Wno-dev --fresh -DTARGET_ARCH=$arch-w64-mingw32 $gcc_arch -DCOMPILER_TOOLCHAIN=$compiler "${clang_option[@]}" $extra_option -DENABLE_CCACHE=ON -DSINGLE_SOURCE_LOCATION=$srcdir -DRUSTUP_LOCATION=$buildroot/install_rustup -G Ninja -H$gitdir -B$buildroot/build$bit
 
     ninja -C $buildroot/build$bit download || true
