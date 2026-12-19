@@ -43,7 +43,7 @@ jobs:
           strings -a libmpv-2.dll | grep -E "enable-gpl|disable-gpl|disable-decoders" | head -5
 
       - name: Upload dll
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: libmpv-lgpl-verified
           path: libmpv-2.dll
